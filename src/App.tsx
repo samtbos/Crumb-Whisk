@@ -8,6 +8,8 @@ import { motion } from 'motion/react';
 import { ArrowRight, Bookmark, BookmarkCheck, Search, X } from 'lucide-react';
 import { RECIPES, type BakingCategory, type BakingRecipe } from './data/recipes';
 import { useFirebase } from './context/FirebaseContext';
+import { AuthModal } from './components/AuthModal';
+import { BakingHistoryPage } from './components/BakingHistoryPage';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { RecipeDetail } from './components/RecipeDetail';
@@ -41,6 +43,7 @@ function parseHashToRoute(): PageRoute {
     }
   }
   if (hash === 'baking-guide') return { view: 'baking-guide' };
+  if (hash === 'baking-history') return { view: 'baking-history' };
   if (hash === 'nutrition-method') return { view: 'nutrition-method' };
   if (hash === 'about') return { view: 'about' };
   if (hash === 'privacy') return { view: 'privacy' };
@@ -145,6 +148,8 @@ export default function App() {
           />
         ) : route.view === 'baking-guide' ? (
           <BakingGuidePage onNavigate={navigate} />
+        ) : route.view === 'baking-history' ? (
+          <BakingHistoryPage onNavigate={navigate} />
         ) : route.view === 'nutrition-method' ? (
           <NutritionMethodPage onNavigate={navigate} />
         ) : route.view === 'about' ? (
@@ -589,6 +594,8 @@ export default function App() {
         onClose={() => setSavedDrawerOpen(false)}
         onNavigate={navigate}
       />
+
+      <AuthModal />
     </div>
   );
 }

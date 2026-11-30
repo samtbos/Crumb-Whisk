@@ -186,8 +186,12 @@ function getFriendlyAuthError(err: unknown, providerLabel: string): string | nul
       return 'Incorrect email or password. Double-check your details or reset your password.';
     case 'auth/too-many-requests':
       return 'Too many attempts right now. Please wait a moment and try again.';
+    case 'auth/unauthorized-domain':
+      return `This domain (${window.location.hostname}) is not authorized yet in Firebase Console. Add it under Authentication → Settings → Authorized domains.`;
+    case 'auth/network-request-failed':
+      return 'Network error while reaching Firebase Authentication. Check your connection and try again.';
     default:
-      return `Could not complete ${providerLabel} authentication. Please try again.`;
+      return `Could not complete ${providerLabel} authentication (${code || 'unknown error'}). Please try again.`;
   }
 }
 

@@ -338,7 +338,7 @@ export function LegalPage({
   page: 'privacy' | 'terms' | 'contact';
   onNavigate: (route: PageRoute) => void;
 }) {
-  const { user, authReady, authLoading, signInWithGoogle } = useFirebase();
+  const { user, isVerified, userProfile, openAuthModal } = useFirebase();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [topic, setTopic] = useState<(typeof BLUEPRINT_LIMITS.VALID_CONTACT_TOPICS)[number]>(
@@ -352,13 +352,13 @@ export function LegalPage({
 
   useEffect(() => {
     if (user) {
-      setName((prev) => prev || user.displayName || '');
+      setName((prev) => prev || userProfile?.displayName || user.displayName || '');
       setEmail((prev) => prev || user.email || '');
     }
-  }, [user]);
+  }, [user, userProfile]);
 
   useEffect(() => {
-    if (page !== 'contact' || !authReady || !user || !user.emailVerified) {
+    if (page !== 'contact' || !user || !isVerified) {
       setPastInquiries([]);
       return;
     }
@@ -394,14 +394,14 @@ export function LegalPage({
       }
     );
     return () => unsubscribe();
-  }, [page, authReady, user]);
+  }, [page, user, isVerified]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
 
-    if (!user || !user.emailVerified) {
-      setSubmitError('Please sign in with Google to submit a message to the Test Bakery.');
+    if (!user || !isVerified) {
+      setSubmitError('Please sign in with a verified account to submit a message to the Test Bakery.');
       return;
     }
 
@@ -581,16 +581,32 @@ export function LegalPage({
                 Sign in to message the Test Bakery
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-stone-600">
-                To prevent spam and keep your inquiry private to your account, sign in with
-                Google before sending a note.
+                To prevent spam and keep your inquiry private to your account, sign in or create
+                an account with Google, Apple, or Email before sending a note.
               </p>
               <button
                 type="button"
-                disabled={authLoading}
-                onClick={signInWithGoogle}
-                className="mt-4 px-5 py-2.5 text-sm font-medium text-white bg-rose-900 hover:bg-rose-950 disabled:opacity-60 rounded-md transition-colors cursor-pointer min-h-11"
+                onClick={() => openAuthModal('signin')}
+                className="mt-4 px-5 py-2.5 text-sm font-medium text-white bg-rose-900 hover:bg-rose-950 rounded-md transition-colors cursor-pointer min-h-11"
               >
-                {authLoading ? 'Signing in...' : 'Sign in with Google'}
+                Sign In / Create Account
+              </button>
+            </div>
+          ) : !isVerified ? (
+            <div className="mt-8 p-6 border border-stone-200 bg-[#F7F5F2]">
+              <h2 className="font-serif text-xl font-medium text-stone-900">
+                Verify your email to send a message
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-stone-600">
+                Please verify your email address (<strong>{user.email}</strong>) before submitting
+                a note to our test bakery desk.
+              </p>
+              <button
+                type="button"
+                onClick={() => openAuthModal('signin')}
+                className="mt-4 px-5 py-2.5 text-sm font-medium text-white bg-rose-900 hover:bg-rose-950 rounded-md transition-colors cursor-pointer min-h-11"
+              >
+                Verify Email
               </button>
             </div>
           ) : submitted ? (

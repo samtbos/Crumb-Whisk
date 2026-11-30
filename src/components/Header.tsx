@@ -106,7 +106,7 @@ export function Header({ route, savedCount, onNavigate, onOpenSaved }: HeaderPro
           ) : (
             <button
               type="button"
-              onClick={() => openAuthModal('signup')}
+              onClick={() => openAuthModal('signin')}
               className="hidden sm:inline-flex items-center px-3 py-2 text-xs sm:text-sm font-medium text-stone-700 border border-stone-300 bg-white hover:border-stone-500 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-10"
             >
               Sign In

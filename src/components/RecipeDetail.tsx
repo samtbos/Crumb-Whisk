@@ -3,15 +3,21 @@ import {
   ArrowLeft,
   Bookmark,
   BookmarkCheck,
+  BookOpen,
   Check,
   Pause,
   Play,
   Printer,
   RotateCcw,
+  Star,
   Timer,
 } from 'lucide-react';
 import { RECIPES, type BakingIngredient, type BakingRecipe } from '../data/recipes';
-import { BLUEPRINT_LIMITS } from '../firebase';
+import {
+  BLUEPRINT_LIMITS,
+  type BakingBatchScale,
+  type BakingOutcome,
+} from '../firebase';
 import { useFirebase } from '../context/FirebaseContext';
 import { NutritionLabel } from './NutritionLabel';
 import { RecipeImage } from './RecipeImage';
@@ -91,7 +97,16 @@ export function RecipeDetail({
   onToggleSave,
   onNavigate,
 }: RecipeDetailProps) {
-  const { user, savedMap, updateRecipeNote, signInWithGoogle, authLoading } = useFirebase();
+  const {
+    user,
+    isVerified,
+    userProfile,
+    savedMap,
+    bakingHistory,
+    addBakingLog,
+    updateRecipeNote,
+    openAuthModal,
+  } = useFirebase();
   const [unitSystem, setUnitSystem] = useState<'us' | 'metric'>('us');
   const [scale, setScale] = useState<number>(1);
   const [checkedIngredients, setCheckedIngredients] = useState<Record<number, boolean>>({});
@@ -99,12 +114,39 @@ export function RecipeDetail({
   const [noteDraft, setNoteDraft] = useState<string>('');
   const [noteStatus, setNoteStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
+  // Inline "Log This Bake" form state
+  const [showBakeLogger, setShowBakeLogger] = useState(false);
+  const [bakeOutcome, setBakeOutcome] = useState<BakingOutcome>('Turned Out Great');
+  const [bakeRating, setBakeRating] = useState<number>(5);
+  const [bakeNotes, setBakeNotes] = useState<string>('');
+  const [bakeLogStatus, setBakeLogStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+
+  const recipeBakeLogs = useMemo(
+    () => bakingHistory.filter((entry) => entry.recipeId === recipe.id),
+    [bakingHistory, recipe.id]
+  );
+
+  // Sync preferred units from user profile when available
+  useEffect(() => {
+    if (userProfile?.preferredUnits) {
+      setUnitSystem(userProfile.preferredUnits);
+    }
+  }, [userProfile?.preferredUnits]);
+
   const storedNote = savedMap[recipe.id]?.note ?? '';
 
   useEffect(() => {
     setNoteDraft(storedNote);
     setNoteStatus('idle');
   }, [storedNote, recipe.id]);
+
+  useEffect(() => {
+    setShowBakeLogger(false);
+    setBakeLogStatus('idle');
+    setBakeNotes('');
+    setBakeRating(5);
+    setBakeOutcome('Turned Out Great');
+  }, [recipe.id]);
 
   const handleSavePersonalNote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,6 +156,34 @@ export function RecipeDetail({
       setNoteStatus('saved');
     } catch {
       setNoteStatus('error');
+    }
+  };
+
+  const handleLogThisBake = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBakeLogStatus('saving');
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate()
+    ).padStart(2, '0')}`;
+    const scaleLabel: BakingBatchScale = scale === 0.5 ? '0.5x' : scale === 2 ? '2x' : '1x';
+    try {
+      await addBakingLog({
+        recipeId: recipe.id,
+        recipeSlug: recipe.slug,
+        recipeTitle: recipe.title,
+        category: recipe.category,
+        bakedOn: todayIso,
+        batchScale: scaleLabel,
+        outcome: bakeOutcome,
+        rating: bakeRating,
+        notes: bakeNotes,
+      });
+      setBakeLogStatus('saved');
+      setBakeNotes('');
+      setShowBakeLogger(false);
+    } catch {
+      setBakeLogStatus('error');
     }
   };
 
@@ -309,6 +379,25 @@ export function RecipeDetail({
                 <span>Save Bake</span>
               </>
             )}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!user) {
+                openAuthModal('signup');
+              } else {
+                setShowBakeLogger(true);
+                scrollToSection('log-bake-section');
+              }
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-stone-800 border border-stone-300 hover:border-rose-900 hover:text-rose-900 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-10"
+          >
+            <BookOpen className="w-4 h-4" />
+            <span>
+              {recipeBakeLogs.length > 0
+                ? `Log Bake (${recipeBakeLogs.length}×)`
+                : 'Log Bake'}
+            </span>
           </button>
           <button
             type="button"
@@ -658,12 +747,177 @@ export function RecipeDetail({
               </p>
             </div>
 
+            {/* Track in Baking History (Firestore Real-Time) */}
+            <div id="log-bake-section" className="pt-6 border-t border-stone-200 no-print">
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-xl font-medium text-stone-900">
+                    Track This Bake in Your History
+                  </h2>
+                  {user && isVerified && recipeBakeLogs.length > 0 && (
+                    <p className="mt-1 text-xs text-stone-500 font-mono tabular-nums">
+                      You have logged this recipe {recipeBakeLogs.length}{' '}
+                      {recipeBakeLogs.length === 1 ? 'time' : 'times'} · Last baked{' '}
+                      {recipeBakeLogs[0].bakedOn}
+                    </p>
+                  )}
+                </div>
+                {user && isVerified && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate({ view: 'baking-history' })}
+                    className="text-xs font-medium text-rose-900 hover:underline underline-offset-4 cursor-pointer"
+                  >
+                    View full Baking History →
+                  </button>
+                )}
+              </div>
+
+              {!user ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-[#F7F5F2] border border-stone-200 px-4 py-3 text-xs text-stone-600">
+                  <span>
+                    Create a baker account with Google, Apple, or Email to log every batch you
+                    bake and build your personal baking history.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('signup')}
+                    className="font-medium text-rose-900 underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                  >
+                    Create Account / Sign In
+                  </button>
+                </div>
+              ) : !isVerified ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-[#F7F5F2] border border-stone-200 px-4 py-3 text-xs text-stone-600">
+                  <span>
+                    Verify your email (<strong className="text-stone-900">{user.email}</strong>)
+                    to start logging bakes to your Baking History.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('signin')}
+                    className="font-medium text-rose-900 underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                  >
+                    Verify Email
+                  </button>
+                </div>
+              ) : showBakeLogger ? (
+                <form
+                  onSubmit={handleLogThisBake}
+                  className="mt-3 bg-[#F7F5F2] border border-stone-200 p-5 space-y-4"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label
+                        htmlFor="quick-bake-outcome"
+                        className="block text-xs font-medium text-stone-700 mb-1"
+                      >
+                        How did it turn out?
+                      </label>
+                      <select
+                        id="quick-bake-outcome"
+                        value={bakeOutcome}
+                        onChange={(e) => setBakeOutcome(e.target.value as BakingOutcome)}
+                        className="w-full px-3 py-2 text-sm border border-stone-300 rounded-md bg-white text-stone-900 focus:border-rose-900"
+                      >
+                        {BLUEPRINT_LIMITS.VALID_BAKING_OUTCOMES.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <span className="block text-xs font-medium text-stone-700 mb-1">
+                        Rating (Batch {scale === 0.5 ? '½x' : `${scale}x`})
+                      </span>
+                      <div className="flex items-center gap-1 h-9">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setBakeRating(star)}
+                            aria-label={`Rate ${star} stars`}
+                            className="p-1 cursor-pointer"
+                          >
+                            <Star
+                              className={`w-4 h-4 ${
+                                star <= bakeRating
+                                  ? 'fill-rose-900 text-rose-900'
+                                  : 'text-stone-300 hover:text-stone-500'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                        <span className="ml-1 font-mono text-xs text-stone-600">
+                          {bakeRating}/5
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <label htmlFor="quick-bake-notes" className="sr-only">
+                      Quick baking journal notes
+                    </label>
+                    <textarea
+                      id="quick-bake-notes"
+                      rows={2}
+                      maxLength={BLUEPRINT_LIMITS.BAKING_NOTES_MAX}
+                      value={bakeNotes}
+                      onChange={(e) => setBakeNotes(e.target.value)}
+                      placeholder="Optional note for your baking log (oven time, mix-ins, or occasion)..."
+                      className="w-full px-3 py-2 text-sm border border-stone-300 rounded-md bg-white text-stone-900 placeholder:text-stone-400 focus:border-rose-900"
+                    />
+                  </div>
+                  {bakeLogStatus === 'error' && (
+                    <p className="text-xs font-medium text-rose-900">
+                      Could not log this bake right now. Please try again.
+                    </p>
+                  )}
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="submit"
+                      disabled={bakeLogStatus === 'saving'}
+                      className="px-4 py-2 text-xs font-medium text-white bg-rose-900 hover:bg-rose-950 disabled:opacity-60 rounded-md cursor-pointer"
+                    >
+                      {bakeLogStatus === 'saving' ? 'Logging...' : 'Save to Baking History'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowBakeLogger(false)}
+                      className="text-xs text-stone-600 hover:text-stone-900 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-[#F7F5F2] border border-stone-200 px-4 py-3 text-xs text-stone-600">
+                  <span>
+                    {bakeLogStatus === 'saved'
+                      ? 'Logged! This bake has been added to your Baking History.'
+                      : 'Just pulled this batch out of the oven? Record it in your baking journal.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBakeLogStatus('idle');
+                      setShowBakeLogger(true);
+                    }}
+                    className="px-3.5 py-1.5 text-xs font-medium text-white bg-rose-900 hover:bg-rose-950 rounded-md cursor-pointer whitespace-nowrap"
+                  >
+                    I Baked This
+                  </button>
+                </div>
+              )}
+            </div>
+
             {/* Private Personal Oven Notes (Synced via Firestore) */}
             <div className="pt-6 border-t border-stone-200 no-print">
               <h2 className="font-serif text-xl font-medium text-stone-900">
                 Your Private Oven Notes
               </h2>
-              {user ? (
+              {user && isVerified ? (
                 <form onSubmit={handleSavePersonalNote} className="mt-3 space-y-2.5">
                   <label htmlFor="personal-oven-note" className="sr-only">
                     Private oven note for this recipe
@@ -704,19 +958,29 @@ export function RecipeDetail({
                     </div>
                   </div>
                 </form>
+              ) : user ? (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-[#F7F5F2] border border-stone-200 px-4 py-3 text-xs text-stone-600">
+                  <span>Verify your email address to sync private oven notes.</span>
+                  <button
+                    type="button"
+                    onClick={() => openAuthModal('signin')}
+                    className="font-medium text-rose-900 underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                  >
+                    Verify Email
+                  </button>
+                </div>
               ) : (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-[#F7F5F2] border border-stone-200 px-4 py-3 text-xs text-stone-600">
                   <span>
-                    Sign in with Google to keep private oven notes attached to your saved
-                    recipes.
+                    Sign in with Google, Apple, or Email to keep private oven notes attached to
+                    your saved recipes.
                   </span>
                   <button
                     type="button"
-                    disabled={authLoading}
-                    onClick={signInWithGoogle}
+                    onClick={() => openAuthModal('signup')}
                     className="font-medium text-rose-900 underline underline-offset-4 cursor-pointer whitespace-nowrap"
                   >
-                    Sign in with Google
+                    Sign In / Join
                   </button>
                 </div>
               )}
