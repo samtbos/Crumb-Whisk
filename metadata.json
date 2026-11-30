@@ -1,0 +1,8 @@
+{
+  "name": "Crumb & Whisk",
+  "description": "Healthy, affordable everyday cooking recipes prepared in under ten minutes, with step-by-step instructions, ingredient costs, and full FDA-style nutrition labels.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

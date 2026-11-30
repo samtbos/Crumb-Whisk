@@ -1,0 +1,306 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private baker account preferences stored under the user's UID (zero email PII).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching the document path.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Baker display name shown on their account and reviews.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "preferredUnits": {
+          "type": "string",
+          "description": "Default measurement unit preference for recipe cards.",
+          "enum": ["us", "metric"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["userId", "displayName", "preferredUnits", "createdAt", "updatedAt"]
+    },
+    "BakingLog": {
+      "title": "BakingLog",
+      "description": "A private baking history entry recording when a user baked a recipe, batch scale, outcome, rating, and kitchen notes.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching the parent user path.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeId": {
+          "type": "string",
+          "description": "Identifier of the baked recipe.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeSlug": {
+          "type": "string",
+          "description": "URL slug of the baked recipe.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeTitle": {
+          "type": "string",
+          "description": "Display title of the baked confectionery.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "description": "Confectionery category of the baked dish.",
+          "enum": [
+            "Cakes",
+            "Muffins & Scones",
+            "Waffles & Doughnuts",
+            "Cookies & Bars"
+          ]
+        },
+        "bakedOn": {
+          "type": "string",
+          "description": "ISO calendar date (YYYY-MM-DD) when the user baked the dish.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "batchScale": {
+          "type": "string",
+          "description": "Batch size multiplier used.",
+          "enum": ["0.5x", "1x", "2x"]
+        },
+        "outcome": {
+          "type": "string",
+          "description": "Self-assessed baking outcome.",
+          "enum": [
+            "Turned Out Great",
+            "Good — Minor Tweak",
+            "Needs Another Try"
+          ]
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Personal rating from 1 to 5.",
+          "enum": [1, 2, 3, 4, 5]
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional baking journal notes (oven tweaks, swaps, or occasion).",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the baking log was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the baking log was last edited."
+        }
+      },
+      "required": [
+        "userId",
+        "recipeId",
+        "recipeSlug",
+        "recipeTitle",
+        "category",
+        "bakedOn",
+        "batchScale",
+        "outcome",
+        "rating",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedRecipe": {
+      "title": "SavedRecipe",
+      "description": "A user's bookmarked baking recipe with an optional personal oven or ingredient note.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching the parent user path.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipeId": {
+          "type": "string",
+          "description": "Identifier of the bookmarked Crumb & Whisk recipe.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional personal baking note (e.g., oven time tweak or swap).",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the recipe was saved."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the saved entry or note was last updated."
+        }
+      },
+      "required": ["userId", "recipeId", "note", "createdAt", "updatedAt"]
+    },
+    "RecipeReview": {
+      "title": "RecipeReview",
+      "description": "A public community baking review and rating for a confectionery recipe (no PII).",
+      "type": "object",
+      "properties": {
+        "recipeSlug": {
+          "type": "string",
+          "description": "Slug identifying the reviewed recipe.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Authenticated reviewer UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Public display name shown alongside the baking review.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5.",
+          "enum": [1, 2, 3, 4, 5]
+        },
+        "comment": {
+          "type": "string",
+          "description": "Baking review text and tips.",
+          "minLength": 5,
+          "maxLength": 600
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Marks the review as publicly visible in community recipe listings.",
+          "enum": [true]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the review was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the review was last edited."
+        }
+      },
+      "required": ["recipeSlug", "authorId", "authorName", "rating", "comment", "isPublic", "createdAt", "updatedAt"]
+    },
+    "ContactInquiry": {
+      "title": "ContactInquiry",
+      "description": "A private message submitted by an authenticated reader to the Crumb & Whisk test bakery desk.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated submitter UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Submitter name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Submitter contact email (PII restricted to owner only).",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "topic": {
+          "type": "string",
+          "description": "Inquiry category.",
+          "enum": [
+            "Baking Question or Recipe Help",
+            "Ingredient Substitution or Pan Size",
+            "Nutrition Label Inquiry",
+            "Privacy or Advertising Question"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "description": "Message body for the test bakery team.",
+          "minLength": 5,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "description": "Workflow state of the inquiry.",
+          "enum": ["submitted", "reviewed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the inquiry was sent."
+        }
+      },
+      "required": ["userId", "name", "email", "topic", "message", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private baker account preferences (display name and US/Metric unit preference)."
+    },
+    "/users/{userId}/bakingHistory/{logId}": {
+      "schema": { "$ref": "#/entities/BakingLog" },
+      "description": "Private per-user baking history journal tracking dates, outcomes, batch scale, ratings, and notes."
+    },
+    "/users/{userId}/savedRecipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/SavedRecipe" },
+      "description": "Private user-owned saved baking recipes and personal oven notes."
+    },
+    "/recipeReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/RecipeReview" },
+      "description": "Publicly readable community baking reviews; create/update/delete restricted to the verified author."
+    },
+    "/contactInquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/ContactInquiry" },
+      "description": "Private test-bakery contact inquiries containing reader email PII, strictly owner-isolated."
+    }
+  }
+}

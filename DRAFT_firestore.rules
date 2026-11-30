@@ -1,0 +1,327 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Pillar 1 (Master Gate): Verify parent /users/{userId} exists and belongs to the authenticated owner
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.userId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints (Synced Verbatim with firebase-blueprint.json) ---
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'preferredUnits', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'displayName', 'preferredUnits', 'createdAt', 'updatedAt']) &&
+        data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid && data.userId == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.preferredUnits is string && data.preferredUnits in ['us', 'metric'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBakingLog(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'recipeId',
+          'recipeSlug',
+          'recipeTitle',
+          'category',
+          'bakedOn',
+          'batchScale',
+          'outcome',
+          'rating',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId',
+          'recipeId',
+          'recipeSlug',
+          'recipeTitle',
+          'category',
+          'bakedOn',
+          'batchScale',
+          'outcome',
+          'rating',
+          'notes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid && data.userId == userId &&
+        data.recipeId is string && isValidId(data.recipeId) &&
+        data.recipeSlug is string && isValidId(data.recipeSlug) &&
+        data.recipeTitle is string && data.recipeTitle.size() >= 1 && data.recipeTitle.size() <= 140 &&
+        data.category is string && data.category in [
+          'Cakes',
+          'Muffins & Scones',
+          'Waffles & Doughnuts',
+          'Cookies & Bars'
+        ] &&
+        data.bakedOn is string && data.bakedOn.size() == 10 && data.bakedOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.batchScale is string && data.batchScale in ['0.5x', '1x', '2x'] &&
+        data.outcome is string && data.outcome in [
+          'Turned Out Great',
+          'Good — Minor Tweak',
+          'Needs Another Try'
+        ] &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedRecipe(data, userId, recipeId) {
+      return data.keys().hasAll(['userId', 'recipeId', 'note', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'recipeId', 'note', 'createdAt', 'updatedAt']) &&
+        data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid && data.userId == userId &&
+        data.recipeId is string && isValidId(data.recipeId) && data.recipeId == recipeId &&
+        data.note is string && data.note.size() <= 400 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRecipeReview(data) {
+      return data.keys().hasAll(['recipeSlug', 'authorId', 'authorName', 'rating', 'comment', 'isPublic', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['recipeSlug', 'authorId', 'authorName', 'rating', 'comment', 'isPublic', 'createdAt', 'updatedAt']) &&
+        data.recipeSlug is string && isValidId(data.recipeSlug) &&
+        data.authorId is string && isValidId(data.authorId) && data.authorId == request.auth.uid &&
+        data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+        data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+        data.comment is string && data.comment.size() >= 5 && data.comment.size() <= 600 &&
+        data.isPublic is bool && data.isPublic == true &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContactInquiry(data) {
+      return data.keys().hasAll(['userId', 'name', 'email', 'topic', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'name', 'email', 'topic', 'message', 'status', 'createdAt']) &&
+        data.userId is string && isValidId(data.userId) && data.userId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.topic is string && data.topic in [
+          'Baking Question or Recipe Help',
+          'Ingredient Substitution or Pan Size',
+          'Nutrition Label Inquiry',
+          'Privacy or Advertising Question'
+        ] &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 1500 &&
+        data.status is string && data.status in ['submitted', 'reviewed'] &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection 1: Private User Account Profile (Zero PII, No Directory Listing) ---
+    match /users/{userId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        (resource == null || existing().userId == request.auth.uid);
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Update Display Name & Unit Preferences
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredUnits', 'updatedAt']) ||
+          // Action: Update Display Name Only
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']) ||
+          // Action: Update Preferred Units Only
+          incoming().diff(existing()).affectedKeys().hasOnly(['preferredUnits', 'updatedAt'])
+        );
+
+      allow delete: if false;
+    }
+
+    // --- Collection 2: Private User Baking History Journal ---
+    match /users/{userId}/bakingHistory/{logId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(logId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid &&
+        hasValidParentUser(userId);
+
+      allow list: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(logId) &&
+        isOwner(userId) &&
+        isValidBakingLog(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        hasValidParentUser(userId);
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(logId) &&
+        isValidBakingLog(incoming(), userId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().recipeId == existing().recipeId &&
+        incoming().recipeSlug == existing().recipeSlug &&
+        incoming().recipeTitle == existing().recipeTitle &&
+        incoming().category == existing().category &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Edit Baking Log Details
+          incoming().diff(existing()).affectedKeys().hasOnly(['bakedOn', 'batchScale', 'outcome', 'rating', 'notes', 'updatedAt'])
+        ) &&
+        hasValidParentUser(userId);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(logId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid &&
+        hasValidParentUser(userId);
+    }
+
+    // --- Collection 3: Private User Saved Recipes & Personal Oven Notes ---
+    match /users/{userId}/savedRecipes/{recipeId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(recipeId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid &&
+        hasValidParentUser(userId);
+
+      allow list: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(recipeId) &&
+        isOwner(userId) &&
+        isValidSavedRecipe(incoming(), userId, recipeId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        hasValidParentUser(userId);
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(recipeId) &&
+        isValidSavedRecipe(incoming(), userId, recipeId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid &&
+        incoming().userId == existing().userId &&
+        incoming().recipeId == existing().recipeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Update Personal Oven Note
+          incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt'])
+        ) &&
+        hasValidParentUser(userId);
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidId(recipeId) &&
+        isOwner(userId) &&
+        existing().userId == request.auth.uid &&
+        hasValidParentUser(userId);
+    }
+
+    // --- Collection 4: Public Community Baking Reviews (Zero PII) ---
+    match /recipeReviews/{reviewId} {
+      allow get: if isValidId(reviewId) && existing().isPublic == true;
+
+      allow list: if existing().isPublic == true;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(reviewId) &&
+        isValidRecipeReview(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(reviewId) &&
+        isValidRecipeReview(incoming()) &&
+        existing().authorId == request.auth.uid &&
+        incoming().authorId == existing().authorId &&
+        incoming().recipeSlug == existing().recipeSlug &&
+        incoming().isPublic == existing().isPublic &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action: Edit Review Rating & Comment
+          incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'rating', 'comment', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(reviewId) &&
+        existing().authorId == request.auth.uid;
+    }
+
+    // --- Collection 5: Private Contact Inquiries (PII Isolated to Owner) ---
+    match /contactInquiries/{inquiryId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(inquiryId) &&
+        existing().userId == request.auth.uid;
+
+      allow list: if isVerifiedUser() &&
+        existing().userId == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(inquiryId) &&
+        isValidContactInquiry(incoming()) &&
+        incoming().status == 'submitted' &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}
